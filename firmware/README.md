@@ -1,80 +1,286 @@
-# Firmware (STM32C552KEU6)
+<p align="center"><img src="https://raw.githubusercontent.com/MEMAR-ELECTRONIC-SANAT/Altium-Library/main/Images/GitHub-Assets/MES-Divider.svg" alt="MES Divider"></p>
 
-Firmware for the board's STM32C552: streams the VL53L9 LiDAR (54×42 zones, ~35 fps) and the LSM6DSV16BX IMU (120 Hz) over USB using the binary protocol in [`app/protocol.h`](app/protocol.h).
 
-## Requirements
+<div dir="rtl" align="right">
 
-- An ST-Link (V2 or V3) connected to the SWD header (J3: 1 VTref, 2 SWDIO, 3 SWCLK, 5 NRST, 6 GND), and the board powered over its own USB-C.
-- **VS Code with the STM32Cube extension** (installs the GCC toolchain, CMake, Ninja and the `cube` tools), or the same tools on the command line.
-- The git submodules (ST IMU drivers):
+# Firmware — STM32C552KEU6
 
-  ```bash
-  git clone --recursive https://github.com/RemiFM/USB-LiDAR-VL53L9.git
-  # or, in an existing clone:
-  git submodule update --init
-  ```
+این شاخه Firmware برد USB LiDAR & IMU را برای **STM32C552KEU6** در بر دارد. Firmware داده‌های حسگر LiDAR خانواده VL53L9 و حسگرهای حرکتی خانواده LSM6DSV را از طریق USB CDC به برنامه میزبان ارسال می‌کند.
 
-## Build and flash
+## قابلیت‌ها
 
-**VS Code**: open the `firmware/` folder, select the CMake preset `debug_GCC_STM32C552KEU6`, build, and start debugging (F5) to flash over the ST-Link.
+- راه‌اندازی LiDAR و دریافت فریم خام 54×42.
+- شناسایی IMU و ارسال داده شتاب‌سنج و ژیروسکوپ.
+- ارتباط USB CDC با TinyUSB.
+- بسته‌های دودویی دارای شماره توالی، Timestamp میکروثانیه‌ای و CRC-32.
+- استفاده از I3C و مسیر جایگزین I²C نرم‌افزاری.
+- گزارش وضعیت حسگرها، نرخ گذرگاه، فریم‌های ازدست‌رفته و خطاها.
 
-**Command line**:
+## پیش‌نیازها
 
-```bash
+- Git برای Submoduleهای درایور IMU.
+- محیط STM32Cube و افزونه STM32Cube برای VS Code یا ابزارهای خط فرمان متناظر.
+- CMake، Ninja و ARM GNU Toolchain مطابق cmake/GCC.14.3.1.cmake.
+- ST-Link برای پروگرام و Debug از طریق SWD.
+- STM32CubeProgrammer برای STM32_Programmer_CLI.
+
+## دریافت Submoduleها
+
+از ریشه مخزن اجرا کنید:
+
+~~~bash
+git submodule update --init --recursive
+~~~
+
+درایورهای lsm6dsv، lsm6dsv16x و lsm6dsv16bx در firmware/vendor به‌صورت Git Submodule تعریف شده‌اند. CMake در صورت خالی‌بودن هر یک، پیکربندی را با خطا متوقف می‌کند.
+
+## Build با Preset رسمی
+
+فایل CMakePresets.json، preset با نام debug_GCC_STM32C552KEU6 را تعریف کرده است. با ابزار cube:
+
+~~~bash
 cd firmware
 cube cmake --preset debug_GCC_STM32C552KEU6
 cube cmake --build --preset debug_GCC_STM32C552KEU6
+~~~
+
+خروجی ELF:
+
+~~~text
+build/debug_GCC_STM32C552KEU6/USB-LiDAR-VL53L9-STM32C552KEU6.elf
+~~~
+
+در VS Code پوشه firmware را باز کرده، همین preset را انتخاب و Build/Debug را از افزونه STM32Cube اجرا کنید.
+
+## پروگرام با ST-Link
+
+~~~bash
 STM32_Programmer_CLI -c port=SWD freq=4000 \
   -w build/debug_GCC_STM32C552KEU6/USB-LiDAR-VL53L9-STM32C552KEU6.elf -v -rst
-```
+~~~
 
-`STM32_Programmer_CLI` is part of STM32CubeProgrammer (also installed by the VS Code extension under `~/.local/share/stm32cube/bundles/programmer/`).
+برد باید تغذیه داشته باشد و ST-Link به خطوط SWD متصل شود. اتصالات را با شماتیک تطبیق دهید.
 
-## Check that it works
+## بررسی جریان داده
 
-After flashing, disconnect the debugger and replug the board's USB:
+ابزار firmware/tools/stream_check.py به Python و pyserial نیاز دارد:
 
-```bash
-lsusb | grep cafe:4010                       # RemiFM USB LiDAR & IMU
-python3 tools/stream_check.py --seconds 10   # needs pyserial
-```
+~~~bash
+python3 -m pip install pyserial
+python3 tools/stream_check.py --seconds 10
+~~~
 
-`stream_check.py` prints the device info and reports IMU and LiDAR rates, CRC errors and lost packets. With `--save DIR` it also saves the calibration and a raw frame. Expected: ~120 IMU samples/s, ~35 LiDAR frames/s, 0 errors. Then use the web app in [`../application`](../application).
+برای ذخیره کالیبراسیون و یک فریم خام:
 
-**LED**: 1 Hz blink = running, 4 Hz = LiDAR streaming, fast blink = LiDAR error (send `R` or use *Re-init LiDAR* in the app).
+~~~bash
+python3 tools/stream_check.py --seconds 10 --save capture
+~~~
 
-## Commands
+ابزار، اطلاعات دستگاه، نرخ IMU و LiDAR، خطاهای CRC و بسته‌های ازدست‌رفته را گزارش می‌کند. نرخ واقعی به شرایط حسگر و ارتباط وابسته است.
 
-The host sends single ASCII characters (also works from a serial terminal, but the device's replies are binary packets):
+## فرمان‌های میزبان
 
-| Key | Action | Key | Action |
-|---|---|---|---|
-| `V` | send device info | `C` | send LiDAR calibration |
-| `I` / `i` | IMU stream on / off | `L` / `l` | LiDAR stream on / off |
-| `X` | stop all streams | `R` | re-initialize the LiDAR |
-| `U` | re-detect the IMU | `T` / `B` | LED manual toggle / back to automatic |
-
-## Code layout
-
-| Path | Contents |
+| کلید | عملکرد |
 |---|---|
-| `main.c` | Calls `mx_system_init()` (CubeMX2), then `app_init()` and `app_loop()` forever. |
-| `app/app.c` | Main loop: USB commands, IMU sampling, status packets, LED. |
-| `app/protocol.h` | USB protocol definition (packet header, types, payloads, commands). |
-| `app/proto_tx.c` | Non-blocking packet transmitter (large LiDAR frames sent zero-copy). |
-| `app/lidar.c` | VL53L9 power-up, configuration and frame streaming. |
-| `app/lidar_bus.c`, `app/soft_i2c.c` | I3C bring-up (12 MHz) with bit-banged I²C as fallback. |
-| `app/vl53l9_platform.c` | Platform layer for ST's VL53L9 driver. |
-| `app/imu*.c` | IMU detection (WHO_AM_I) and one backend per supported part. |
-| `app/usb_app.c`, `app/usb_descriptors.c` | TinyUSB setup and USB descriptors (serial number = chip unique ID). |
-| `vendor/` | TinyUSB, ST VL53L9 driver, ST IMU drivers (submodules), HAL I3C patch. |
-| `generated/`, `cmake/`, `stm32c5xx_*`, `user_modifiable/` | STM32CubeMX2 output and ST packages. |
-| `tools/stream_check.py` | USB stream checker. |
+| V | ارسال اطلاعات دستگاه |
+| C | ارسال کالیبراسیون LiDAR |
+| I / i | روشن/خاموش‌کردن جریان IMU |
+| L / l | روشن/خاموش‌کردن جریان LiDAR |
+| X | توقف همه جریان‌ها |
+| R | راه‌اندازی مجدد LiDAR |
+| U | شناسایی مجدد IMU |
+| T / B | تغییر دستی LED / حالت خودکار |
 
-## Notes
+## قالب بسته USB
 
-- **STM32CubeMX2**: the hardware configuration is `USB-LiDAR-VL53L9-STM32C552KEU6.ioc2`. Regenerating is safe: own code lives in `app/`, `main.c` and the "Add additional …" sections of `CMakeLists.txt`. Don't edit files in `generated/`.
-- **HAL patch**: three I3C bug fixes are applied to ST's HAL at CMake configure time (`vendor/patches/apply_hal_patches.cmake`), so a HAL update by CubeMX2 cannot silently undo them.
-- **IMU variants**: LSM6DSV16BX (WHO_AM_I `0x71`) is detected automatically. LSM6DSV and LSM6DSV16X both report `0x70`: the LSM6DSV driver is used unless you configure with `-DIMU_ID70_IS_LSM6DSV16X=ON`.
-- **LiDAR settings** (`app/lidar.c`): manual trigger, ultra-low-power mode, short context, binning 2 (54×42), 6 ms exposure. Depth is computed on the host with ST's processing library and the sensor calibration.
-- **USB IDs**: `cafe:4010` is a development ID (TinyUSB's example vendor ID); change it in `app/usb_descriptors.c` for a product.
+تعریف قطعی در [app/protocol.h](app/protocol.h) است. سرآیند 20 بایتی به‌همراه Payload متغیر و CRC چهار بایتی ارسال می‌شود:
+
+| Offset | اندازه | فیلد |
+|---:|---:|---|
+| 0 | 2 | Sync: 0xA5 0x5A |
+| 2 | 1 | Packet type |
+| 3 | 1 | Protocol version |
+| 4 | 4 | Sequence number |
+| 8 | 8 | MCU timestamp بر حسب µs |
+| 16 | 4 | Payload length |
+| 20 | متغیر | Payload |
+| پس از Payload | 4 | CRC-32 روی سرآیند و Payload |
+
+فیلدهای چندبایتی Little-endian هستند. ساختار Payloadها و فرمان‌ها نیز در همان Header تعریف شده‌اند.
+
+## ساختار کد
+
+| مسیر | شرح |
+|---|---|
+| main.c | مقداردهی اولیه و حلقه برنامه |
+| app/app.c | حلقه اصلی، فرمان‌ها، IMU، وضعیت و LED |
+| app/protocol.h | تعریف پروتکل USB |
+| app/proto_tx.c | ارسال غیرمسدودکننده بسته‌ها |
+| app/lidar.c و app/lidar_bus.c | کنترل LiDAR و I3C/I²C |
+| app/imu*.c | شناسایی و Backendهای IMU |
+| app/usb_*.c | راه‌اندازی USB و Descriptorها |
+| vendor/ | TinyUSB، درایورهای ST و Patchهای HAL |
+| generated/ و cmake/ | فایل‌های تولیدشده و تنظیمات Build |
+| tools/stream_check.py | ابزار آزمون جریان USB |
+
+## نکات نگهداری
+
+- پیکربندی سخت‌افزار در USB-LiDAR-VL53L9-STM32C552KEU6.ioc2 است.
+- منطق اختصاصی عمدتاً در app/ و بخش‌های مشخص CMakeLists.txt قرار دارد؛ فایل‌های generated/ را بدون شناخت فرایند CubeMX2 ویرایش نکنید.
+- Patchهای HAL مربوط به I3C در زمان پیکربندی CMake اعمال می‌شوند؛ به vendor/patches/apply_hal_patches.cmake مراجعه کنید.
+- LSM6DSV و LSM6DSV16X هر دو WHO_AM_I برابر 0x70 دارند؛ انتخاب درایور با IMU_ID70_IS_LSM6DSV16X انجام می‌شود.
+
+## مجوزها
+
+مجوز پروژه و اجزای ثالث ممکن است متفاوت باشد. مجوز TinyUSB، درایورهای ST، Submoduleها و اعلان‌های داخل vendor را مستقل از مجوز ریشه مخزن رعایت کنید.
+
+</div>
+<div dir="ltr" align="left">
+
+# Firmware — STM32C552KEU6
+
+This directory contains the firmware for the **STM32C552KEU6** USB LiDAR & IMU board. It streams data from the VL53L9-family LiDAR and supported LSM6DSV-family IMUs to the host application over USB CDC.
+
+## Features
+
+- LiDAR initialization and acquisition of raw 54×42 frames.
+- IMU detection and accelerometer/gyroscope streaming.
+- USB CDC transport using TinyUSB.
+- Binary packets with sequence numbers, MCU microsecond timestamps and CRC-32.
+- I3C communication with a software I²C fallback.
+- Sensor status, bus rate, dropped-frame and error reporting.
+
+## Requirements
+
+Git, STM32Cube (or equivalent CLI tools), CMake, Ninja, the ARM GNU toolchain configured by cmake/GCC.14.3.1.cmake, ST-Link and STM32CubeProgrammer are required.
+
+## Initialize submodules
+
+Run from the repository root:
+
+~~~bash
+git submodule update --init --recursive
+~~~
+
+The lsm6dsv, lsm6dsv16x and lsm6dsv16bx drivers are Git submodules under firmware/vendor. CMake stops with an explicit error if a required driver source is missing.
+
+## Build with the project preset
+
+CMakePresets.json defines debug_GCC_STM32C552KEU6. With the STM32Cube cube command available:
+
+~~~bash
+cd firmware
+cube cmake --preset debug_GCC_STM32C552KEU6
+cube cmake --build --preset debug_GCC_STM32C552KEU6
+~~~
+
+The ELF output is:
+
+~~~text
+build/debug_GCC_STM32C552KEU6/USB-LiDAR-VL53L9-STM32C552KEU6.elf
+~~~
+
+In VS Code, open firmware/, select the same preset and use the STM32Cube extension to build or debug.
+
+## Flash using ST-Link
+
+~~~bash
+STM32_Programmer_CLI -c port=SWD freq=4000 \
+  -w build/debug_GCC_STM32C552KEU6/USB-LiDAR-VL53L9-STM32C552KEU6.elf -v -rst
+~~~
+
+Power the board and connect ST-Link to SWD. Verify the connector pinout against the schematic.
+
+## Verify the data stream
+
+The firmware/tools/stream_check.py utility requires Python and pyserial:
+
+~~~bash
+python3 -m pip install pyserial
+python3 tools/stream_check.py --seconds 10
+python3 tools/stream_check.py --seconds 10 --save capture
+~~~
+
+It reports device information, IMU/LiDAR rates, CRC errors and lost packets. Actual rates depend on sensor and transport conditions.
+
+## Host commands
+
+| Key | Action |
+|---|---|
+| V | Send device information |
+| C | Send LiDAR calibration |
+| I / i | Enable/disable IMU stream |
+| L / l | Enable/disable LiDAR stream |
+| X | Stop all streams |
+| R | Reinitialize LiDAR |
+| U | Redetect the IMU |
+| T / B | Toggle LED / restore automatic mode |
+
+## USB packet format
+
+The authoritative definition is [app/protocol.h](app/protocol.h). A 20-byte header is followed by a variable payload and a 4-byte CRC:
+
+| Offset | Size | Field |
+|---:|---:|---|
+| 0 | 2 | Sync: 0xA5 0x5A |
+| 2 | 1 | Packet type |
+| 3 | 1 | Protocol version |
+| 4 | 4 | Sequence number |
+| 8 | 8 | MCU timestamp in µs |
+| 16 | 4 | Payload length |
+| 20 | variable | Payload |
+| After payload | 4 | CRC-32 over header and payload |
+
+Multi-byte fields are little-endian. Payload structures and commands are defined in the same header.
+
+## Source layout
+
+| Path | Description |
+|---|---|
+| main.c | Initialization and application loop |
+| app/app.c | Main loop, commands, IMU, status and LED |
+| app/protocol.h | USB protocol |
+| app/proto_tx.c | Non-blocking packet transmitter |
+| app/lidar.c, app/lidar_bus.c | LiDAR control and I3C/I²C |
+| app/imu*.c | IMU detection and backends |
+| app/usb_*.c | USB setup and descriptors |
+| vendor/ | TinyUSB, ST drivers and HAL patches |
+| generated/, cmake/ | Generated files and build configuration |
+| tools/stream_check.py | USB stream test utility |
+
+## Maintenance notes
+
+Hardware configuration is in USB-LiDAR-VL53L9-STM32C552KEU6.ioc2. Project logic is primarily in app/ and designated CMakeLists.txt sections. Avoid editing generated/ files without understanding CubeMX2 regeneration. I3C HAL patches are applied during CMake configuration; see vendor/patches/apply_hal_patches.cmake. LSM6DSV and LSM6DSV16X both report WHO_AM_I 0x70; select the backend with IMU_ID70_IS_LSM6DSV16X.
+
+## Licensing
+
+The main project and third-party components may have different licenses. Preserve the licenses for TinyUSB, ST drivers, submodules and vendor notices independently of the repository's root license.
+
+</div>
+
+---
+<div dir="rtl" align="right">
+
+## تهیه و تدوین
+
+**معمار الکترونیک صنعت | MEMAR ELECTRONIC SANAT (MES)**  
+همراه شما در مسیر طراحی و ساخت مدارهای مطمئن
+
+- [GitHub](https://github.com/MEMAR-ELECTRONIC-SANAT)
+- [تلگرام](https://t.me/Memar_Electronic)
+- [اینستاگرام](https://www.instagram.com/Memar.Electronic)
+
+</div>
+<div dir="ltr" align="left">
+
+## Prepared by
+
+**MEMAR ELECTRONIC SANAT (MES)**  
+*Your partner in designing and building reliable circuits.*
+
+- [GitHub](https://github.com/MEMAR-ELECTRONIC-SANAT)
+- [Telegram](https://t.me/Memar_Electronic)
+- [Instagram](https://www.instagram.com/Memar.Electronic)
+
+</div>
+<p align="center"><img src="https://raw.githubusercontent.com/MEMAR-ELECTRONIC-SANAT/Altium-Library/main/Images/GitHub-Assets/MES_Animated_Logo_640x480.svg" alt="MES Animated Logo" width="320"></p>
