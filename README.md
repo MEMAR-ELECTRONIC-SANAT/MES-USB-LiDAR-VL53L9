@@ -222,10 +222,6 @@ npm run dev</code></pre>
 
 </div>
 
-<p align="center">
-  <img src="https://raw.githubusercontent.com/MEMAR-ELECTRONIC-SANAT/Altium-Library/main/Images/GitHub-Assets/MES_Animated_Logo_640x480.svg" alt="MEMAR ELECTRONIC SANAT - MES" width="260">
-</p>
-
 <div dir="rtl" align="right">
 
 ## تصاویر و دیاگرام‌های راهنما
@@ -243,3 +239,222 @@ npm run dev</code></pre>
 - Instagram: [@Memar.Electronic](https://www.instagram.com/Memar.Electronic)
 
 </div>
+
+
+---
+
+<div dir="ltr" align="left">
+
+# USB-C LiDAR Node (VL53L9) | MES Fork
+
+**A compact USB-C hardware node combining a matrix LiDAR sensor and a six-axis IMU.**
+
+This repository is a fork of the open-source **USB-C LiDAR Node (VL53L9)** project. It brings together an **ST VL53L9CX direct Time-of-Flight (dToF) matrix LiDAR**, a six-axis IMU, and an **STM32C552** microcontroller in a compact USB-C device. Sensor data is transferred to a host computer over USB Full-Speed.
+
+The original hardware was designed in **KiCad 10**. The project also includes microcontroller firmware and a browser-based application for live LiDAR and IMU visualization.
+
+> **Repository status:** This repository is currently a fork of the upstream project. MES-specific changes, translations, extensions, and independent validation activities should be identified in the relevant commits and documentation. Technical specifications on this page are reproduced from the upstream project documentation; they do not imply independent testing or validation by MES.
+
+## Overview and Features
+
+The hardware node is intended for applications such as mobile robotics, micro-UAVs, 3D mapping, and SLAM research.
+
+- Acquisition from a matrix LiDAR sensor using direct Time-of-Flight (dToF) technology.
+- Six-axis IMU data acquisition, including acceleration and angular rate.
+- USB-C connectivity using the USB CDC virtual serial interface.
+- Live 3D point-cloud, depth-map, and top-view visualization in a web browser.
+- IMU plots and 3D board orientation visualization.
+- Recording, saving, and playback of measurement sessions.
+- A Python command-line utility for checking the USB data stream.
+
+## System Specifications
+
+| Subsystem | Part / specification | Description |
+|---|---|---|
+| LiDAR | **ST VL53L9CX** | dToF matrix sensor with up to 54×42 ranging zones |
+| IMU | **ST LSM6DSV16BX** | Six-axis IMU; upstream documentation also identifies LSM6DSV and LSM6DSV16X as footprint-compatible and supported by the firmware |
+| MCU | **ST STM32C552KEU6** | Arm Cortex-M33 core, up to 144 MHz, USB Full-Speed |
+| Host interface | **USB-C / USB CDC** | Virtual serial connection; upstream documentation lists USB ID cafe:4010 |
+| Host application | **TypeScript, Vite, Three.js, WebAssembly** | Browser-based LiDAR and IMU visualization |
+
+### Published LiDAR Characteristics
+
+- Up to **54×42** ranging zones (approximately 2.3k zones).
+- Published ranging distance: approximately **5 cm to 8.8 m**.
+- Published field of view: **55°×42°**.
+
+Refer to the manufacturer documentation for operating conditions and detailed specifications:
+
+- [VL53L9CX datasheet](https://www.st.com/resource/en/datasheet/vl53l9cx.pdf)
+- [LSM6DSV16BX datasheet](https://www.st.com/resource/en/datasheet/lsm6dsv16bx.pdf)
+- [STM32C5 microcontroller family](https://www.st.com/en/microcontrollers-microprocessors/stm32c5-series.html)
+
+## Web Application and Visualization
+
+The accompanying application runs in **Google Chrome** and **Microsoft Edge**. It provides live 3D point-cloud and depth-map views, IMU plots, board orientation, stream statistics, and session recording/playback.
+
+<p align="center">
+  <img src="doc/application.gif" alt="Live LiDAR point cloud, depth map and IMU orientation in the web application" width="90%">
+</p>
+
+Application instructions: [application/README.md](application/README.md)
+
+## Repository Structure
+
+| Path | Contents |
+|---|---|
+| [pcb/](pcb) | KiCad 10 project: schematics, PCB layout, symbol and footprint libraries, and 3D models |
+| [pcb/production/](pcb/production) | Manufacturing outputs: Gerbers, BOM, pick-and-place data, netlist, and assembly guide |
+| [firmware/](firmware) | STM32C552 firmware project based on STM32CubeMX2 and CMake |
+| [firmware/app/](firmware/app) | Application code, USB protocol, LiDAR streaming, IMU detection, and TinyUSB configuration |
+| [firmware/vendor/](firmware/vendor) | Third-party dependencies, including TinyUSB and ST drivers |
+| [firmware/tools/](firmware/tools) | Utilities, including stream_check.py for USB stream inspection |
+| [application/](application) | TypeScript, Vite, and Three.js web application |
+| [application/wasm/](application/wasm) | ST LiDAR processing library and WebAssembly build script |
+| [doc/](doc) | Project images, diagrams, and visual documentation |
+
+Additional firmware and application instructions are provided in the README files inside their respective directories.
+
+## Quick Start
+
+### 1. Clone the repository with submodules
+
+<pre><code>git clone --recursive https://github.com/MEMAR-ELECTRONIC-SANAT/MES-USB-LiDAR-VL53L9.git
+cd MES-USB-LiDAR-VL53L9</code></pre>
+
+If the repository was cloned without submodules, initialize them with:
+
+<pre><code>git submodule update --init --recursive</code></pre>
+
+### 2. Build and flash the firmware
+
+Instructions for building the firmware and programming the STM32C552 are provided in [firmware/README.md](firmware/README.md). The upstream project documentation specifies an **ST-Link** for programming.
+
+### 3. Connect the board and run the web application
+
+After connecting the board over USB-C, it should enumerate as a USB serial device named **USB LiDAR & IMU**. Start the web application with:
+
+<pre><code>cd application
+npm install
+npm run dev</code></pre>
+
+Open http://localhost:5173 in Chrome or Edge and select **Connect**. See [application/README.md](application/README.md) for further instructions.
+
+> Before practical deployment, verify hardware compatibility, toolchain versions, firmware revisions, and dependency requirements against the actual board and its documentation.
+
+## USB Data Format and Protocol
+
+The board communicates with the host over USB CDC using compact binary packets. The protocol reference is [firmware/app/protocol.h](firmware/app/protocol.h).
+
+| Offset | Size | Field |
+|---:|---:|---|
+| 0 | 2 bytes | Synchronization bytes: 0xA5 0x5A |
+| 2 | 1 byte | Packet type |
+| 3 | 1 byte | Protocol version (1) |
+| 4 | 4 bytes | Packet sequence number |
+| 8 | 8 bytes | MCU timestamp in microseconds since boot |
+| 16 | 4 bytes | Payload length |
+| 20 | n bytes | Payload |
+| 20+n | 4 bytes | CRC-32 (zlib) over header and payload |
+
+All fields are little-endian.
+
+### Packet Types
+
+| Packet | Approximate rate / timing | Payload |
+|---|---|---|
+| LiDAR frame | Approximately 35 fps | Frame counter and raw 54×42 sensor frame |
+| LiDAR calibration | On request | Factory sensor calibration data |
+| IMU sample | 120 Hz | Acceleration, angular rate, and temperature |
+| Status | Approximately 1 Hz | Sensor states, counters, and error information |
+| Info / Log | On connection or events | Firmware version, sensor information, and log messages |
+
+Depth is computed on the host from raw LiDAR frames using ST's processing library and the sensor calibration data. The web application performs this processing in the browser through WebAssembly.
+
+### Host Control Commands
+
+According to the documented protocol, streams can be controlled using single ASCII characters:
+
+| Command | Function |
+|---|---|
+| L / l | Enable / disable the LiDAR stream |
+| I / i | Enable / disable the IMU stream |
+| C | Request calibration data |
+| V | Request device information |
+
+### Published Performance Figures
+
+| Parameter | Approximate value |
+|---|---:|
+| LiDAR frame rate | 35 fps |
+| IMU output data rate | 120 Hz |
+| USB throughput | 520 kB/s |
+
+These figures are taken from the upstream project documentation. Actual performance may vary with sensor configuration, firmware, host system, and measurement conditions.
+
+## Mechanical Dimensions
+
+The published PCB dimensions are **34×30 mm**. The board has four M3 mounting holes on a 20 mm square pitch, intended for compact installations such as small UAV frame stacks.
+
+## Example Projects and Applications
+
+The upstream repository highlights the following community projects:
+
+- **Laan Labs:** The board was combined with an iPhone and ARKit for live 3D scanning, mesh generation, and colored point clouds. [Watch the video](https://www.youtube.com/watch?v=47Pw5VhnqPw).
+- **Rau7han:** Firmware and a native dashboard were developed for the sensor and validated with an Arduino UNO Q. [View the project](https://github.com/Rau7han/VL53L9-UNO-Q-LiDAR/tree/main).
+
+## Original Project
+
+This repository is forked from:
+
+- **Original repository:** [RemiFM/USB-LiDAR-VL53L9](https://github.com/RemiFM/USB-LiDAR-VL53L9)
+- **Original author:** [Remi De Coster (@RemiFM)](https://github.com/RemiFM)
+- **Original project name:** USB-C LiDAR Node (VL53L9)
+- **Original license:** MIT License
+
+The original hardware design, firmware, web application, and foundational documentation belong to the upstream author and repository. This fork is maintained under the **MEMAR ELECTRONIC SANAT (MES)** organization while preserving attribution to the original project.
+
+For the upstream source, development history, and updates, visit [RemiFM/USB-LiDAR-VL53L9](https://github.com/RemiFM/USB-LiDAR-VL53L9).
+
+## Licensing and Third-Party Dependencies
+
+The original hardware design and project-specific code are released under the **MIT License**. Not every component in the repository is necessarily covered by MIT; some third-party dependencies have their own licensing terms.
+
+| Component | License stated by the upstream project |
+|---|---|
+| Original hardware design and project-specific code | MIT |
+| ST VL53L9 driver | BSD-3-Clause |
+| ST IMU drivers | BSD-3-Clause |
+| TinyUSB | MIT |
+| ST VL53L9 processing library in application/wasm/vendor/ | ST SLA0111; restricted to use with ST sensors |
+
+**Preserve the original copyright notice and license text.** Before redistributing firmware, binary files, the WebAssembly library, or a commercial product, review the license of each dependency separately. In particular, ST SLA0111 must not be treated as equivalent to the MIT License.
+
+See the repository's [LICENSE](LICENSE) file and the license files supplied with the respective third-party components.
+
+## Contributions and Issue Reports
+
+Use the Issues and Pull Requests sections of this repository to report bugs, suggest improvements, or contribute MES-specific changes. When reporting an issue, include the hardware revision, firmware version, host operating system, and reproducible steps.
+
+## Reference Images and Diagrams
+
+PCB renders, assembly photographs, the system block diagram, and web application captures are stored in the [doc/](doc) directory.
+
+## Prepared and Maintained By
+
+**MEMAR ELECTRONIC SANAT (MES)**
+
+*معمار الکترونیک صنعت*
+
+Together with you on the path to reliable circuit design and manufacturing.
+
+- GitHub: [MEMAR-ELECTRONIC-SANAT](https://github.com/MEMAR-ELECTRONIC-SANAT)
+- Telegram: [@Memar_Electronic](https://t.me/Memar_Electronic)
+- Instagram: [@Memar.Electronic](https://www.instagram.com/Memar.Electronic)
+
+</div>
+
+
+<p align="center">
+  <img src="https://raw.githubusercontent.com/MEMAR-ELECTRONIC-SANAT/Altium-Library/main/Images/GitHub-Assets/MES_Animated_Logo_640x480.svg" alt="MEMAR ELECTRONIC SANAT - MES" width="260">
+</p>
